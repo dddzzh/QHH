@@ -75,7 +75,7 @@ public:
                            double epsilon = 0.8,
                            double eps_decay = 0.995,
                            double eps_min = 0.05,
-                           int num_states = 9,
+                           int num_states = 7,
                            bool use_local_search = false,
                            double alpha_scale = 1.0,
                            bool enable_dvfs_refine = true,
@@ -208,7 +208,7 @@ private:
     bool random_llh_actions_ = false;
     LlhStateMode llh_state_mode_ = LlhStateMode::LegacyBestScore;
     LlhRewardMode llh_reward_mode_ = LlhRewardMode::DenseBestSoFar;
-    int legacy_num_states_ = 9;
+    int legacy_num_states_ = 7;
     int num_states_;
     int num_actions_;
 

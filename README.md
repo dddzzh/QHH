@@ -2,6 +2,8 @@
 
 This repository contains the QHH scheduler, its workflow simulator, 20 DAX inputs and the experimental records for QHH and five comparison methods. The C++ programs run QHH and the MG-DVFS reliability-margin ablation. The archived comparison runs can be analyzed with Python.
 
+QHH selects low-level heuristics using seven states. An infeasible population best maps to s0. For a feasible population best, improving and stalled searches use s1-s3 and s4-s6, respectively, ordered by increasing deadline slack. The archived results predate this state update.
+
 ## Build and run
 
 Use a C++17 compiler and CMake 3.20 or later. From the repository root, build a Release configuration and run a one-second example.

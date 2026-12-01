@@ -1,4 +1,5 @@
 #include "qhh/algo/qhh_with_score_func_tanh.h"
+#include "qhh/algo/paper_state.h"
 
 #include <algorithm>
 #include <cmath>
@@ -184,12 +185,13 @@ ScheduleSolution QHHWithScoreFuncQTable::run_for_cpu(double cpu_budget_seconds,
         ++round_cnt;
         const bool use_qlshh_population_beta =
             llh_state_mode_ == LlhStateMode::QlshhPopulationBeta;
+        const SolScore population_before = population_.front().score;
         const SolScore best_before_score =
             use_qlshh_population_beta ? population_.front().score : best_.score;
         const QlshhPopulationStateInfo old_qlshh_state =
             use_qlshh_population_beta ? compute_qlshh_population_beta_state_() : QlshhPopulationStateInfo{};
         const LlhStateContext state_ctx =
-            use_qlshh_population_beta ? LlhStateContext{} : compute_llh_state_context_(best_before_score);
+            use_qlshh_population_beta ? LlhStateContext{} : compute_llh_state_context_(population_before);
         const int llh_state = use_qlshh_population_beta ? old_qlshh_state.state : state_ctx.state;
         const int llh_action = get_llh_action_(llh_state);
         if (!random_llh_actions_ &&
@@ -244,12 +246,12 @@ ScheduleSolution QHHWithScoreFuncQTable::run_for_cpu(double cpu_budget_seconds,
             last_best_update_round_ = round_cnt;
         }
 
-        const double improvement = compute_improvement_(best_before_score, trace_score);
+        const double improvement = compute_improvement_(population_before, trace_score);
         push_recent_improvement_(improvement);
         const QlshhPopulationStateInfo next_qlshh_state =
             use_qlshh_population_beta ? compute_qlshh_population_beta_state_() : QlshhPopulationStateInfo{};
         const LlhStateContext next_state_ctx =
-            use_qlshh_population_beta ? LlhStateContext{} : compute_llh_state_context_(best_.score);
+            use_qlshh_population_beta ? LlhStateContext{} : compute_llh_state_context_(cur_best_score);
         const int next_llh_state =
             use_qlshh_population_beta ? next_qlshh_state.state : next_state_ctx.state;
 
@@ -612,39 +614,16 @@ QHHWithScoreFuncQTable::LlhStateContext QHHWithScoreFuncQTable::compute_llh_stat
     ctx.recent_positive_count = recent_positive_count;
     ctx.recent_window_size = recent_window_size;
 
-    if (!ref_score.feasible) {
-        const double violation = std::max(ref_score.penalty_score - 1.0,
-                                          ref_score.ddl_gap + ref_score.rel_gap);
-        ctx.violation_metric = violation;
-        int state = 2;
-        if (violation > llh_state_disc_cfg_.violation_severe_threshold) state = 0;
-        else if (violation > llh_state_disc_cfg_.violation_slight_threshold) state = 1;
-
-        ctx.zone = state;
-        ctx.trend = 2;
-        ctx.state = std::min(std::max(state, 0), num_states_ - 1);
-        return ctx;
-    }
-
-    const double D = std::max(env_.wf.deadline, 1e-12);
-    const double slack_ratio = (D - ref_score.makespan) / D;
-    ctx.slack_ratio = slack_ratio;
-
-    int slack_bucket = 2;
-    if (slack_ratio < llh_state_disc_cfg_.slack_tight_threshold) slack_bucket = 0;
-    else if (slack_ratio < llh_state_disc_cfg_.slack_medium_threshold) slack_bucket = 1;
-
-    const bool stagnating =
-        recent_window_size >= static_cast<int>(llh_state_disc_cfg_.min_history_records) &&
-        (recent_positive_count == 0 ||
-         std::abs(avg_recent) <= llh_state_disc_cfg_.stagnation_tolerance);
-    ctx.stagnating = stagnating;
-    int state = (stagnating ? 6 : 3) + slack_bucket;
-    state = std::min(std::max(state, 0), num_states_ - 1);
-
-    ctx.zone = slack_bucket;
-    ctx.trend = stagnating ? 1 : 0;
-    ctx.state = state;
+    const double deadline = std::max(env_.wf.deadline, 1e-12);
+    ctx.slack_ratio = (deadline - ref_score.makespan) / deadline;
+    const auto& cfg = llh_state_disc_cfg_;
+    ctx.state = paper_state(ref_score.feasible, ctx.slack_ratio, recent_window_size, avg_recent,
+                            cfg.slack_tight_threshold, cfg.slack_medium_threshold,
+                            cfg.min_history_records, cfg.stagnation_tolerance);
+    ctx.stagnating = ctx.state >= 4;
+    ctx.trend = ref_score.feasible ? static_cast<int>(!ctx.stagnating) : 0;
+    ctx.zone = ref_score.feasible ? (ctx.state - 1) % 3 : 0;
+    ctx.state = std::min(ctx.state, num_states_ - 1);
     return ctx;
 }
 

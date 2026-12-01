@@ -9,7 +9,7 @@ struct PaperSettings {
     double qhh_func_epsilon = 0.95;
     double qhh_func_eps_decay = 0.995;
     double qhh_func_eps_min = 0.10;
-    int qhh_func_num_states = 9;
+    int qhh_func_num_states = 7;
     bool qhh_func_use_local_search = false;
     double qhh_func_alpha_scale = 0.08;
     bool qhh_func_enable_dvfs_refine = true;
