@@ -1,0 +1,8 @@
+﻿parameter,current_main_default,active_in_current_solver,levels_100,status_100,best_joint_100,repeats_per_config_100,levels_1000,status_1000
+func_alpha,0.1,False,0.05|0.1|0.15|0.25,varied_in_L16,0.1,10,,inactive_legacy_interface
+func_gamma,0.9,False,0.3|0.5|0.7|0.9,varied_in_L16,0.9,10,,inactive_legacy_interface
+func_epsilon,0.8,False,0.4|0.6|0.8|0.95,varied_in_L16,0.8,10,,inactive_legacy_interface
+func_eps_decay,0.995,False,0.99|0.995|0.998|1,varied_in_L16,0.995,10,,inactive_legacy_interface
+func_eps_min,0.02,False,0.02|0.05|0.1|0.15,varied_in_L16,0.02,10,,inactive_legacy_interface
+selector_k,4.0,True,1,fixed_not_swept,1.0,10,,active_but_not_swept
+selector_u0,0.5,True,0.5,fixed_not_swept,0.5,10,,active_but_not_swept

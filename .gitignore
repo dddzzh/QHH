@@ -1,0 +1,6 @@
+build*/
+__pycache__/
+*.pyc
+local_runs/
+.idea/
+.vs/
