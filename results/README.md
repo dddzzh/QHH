@@ -16,6 +16,8 @@ The summary files contain counts for all runs and the mean and sample standard d
 
 `fixed_wilcoxon.csv`, `fixed_wilcoxon_configuration_pairs.csv` and `scan_wilcoxon.csv` are the archived paired-test outputs. The scan file distinguishes the plotted workflows from the full dataset in its `scope` column. `qphh_PC1_protocol.txt` records the QPHH reliability experiment settings. `sl_dmspso_environment.csv` contains the environment comparison for the SL-DMSPSO runs.
 
+The seven-state QHH comparison contains 7,200 independent runs across the two scans. Both scans ran their own 400 cases at the common setting. The fixed table uses the deadline scan. `qhh7_station_runs.csv` retains the original QHHTanh label, workstation, iterations, search time and executable hash for each run. `feasibility_totals.csv` summarizes the six algorithms across all workflow sizes.
+
 The QPHH reliability scan used a separate workstation run at the common setting. The fixed table uses the deadline-scan QPHH batch. SL-DMSPSO reuses the same common-setting runs in both scans. The two scans therefore contain 6,800 distinct SL-DMSPSO runs.
 
 ## Supporting experiments

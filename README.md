@@ -2,7 +2,7 @@
 
 This repository contains the QHH scheduler, its workflow simulator, 20 DAX inputs and the experimental records for QHH and five comparison methods. The C++ programs run QHH and the MG-DVFS reliability-margin ablation. The archived comparison runs can be analyzed with Python.
 
-QHH selects low-level heuristics using seven states. An infeasible population best maps to s0. For a feasible population best, improving and stalled searches use s1-s3 and s4-s6, respectively, ordered by increasing deadline slack. The archived results predate this state update.
+QHH selects low-level heuristics using seven states. An infeasible population best maps to s0. For a feasible population best, improving and stalled searches use s1-s3 and s4-s6, respectively, ordered by increasing deadline slack. The main comparison reports the seven-state QHH runs from three workstations.
 
 ## Build and run
 
@@ -22,7 +22,7 @@ The arguments are the DAX file, instance seed, deadline relaxation factor, relia
 
 The comparison uses five workflow families with four sizes each, 20 edge servers and 8 cloud servers. DAX files specify task dependencies. The seeded environment generates task and communication characteristics, server parameters and the task–server execution-time matrix. The deadline is the HEFT-R reference makespan multiplied by the deadline relaxation factor. The required reliability is `Rr * R_max` for that instance.
 
-Each setting has 20 rounds with instance seed `123 + 9973 * round`, using rounds 0 through 19. The scan runner reads each QHH row's recorded budget. The timer uses the original `std::clock() / CLOCKS_PER_SEC` interface and counts solver initialization. Environment construction precedes the timer. Work completed within a time budget, and consequently the final energy, can vary with machine, toolchain and runtime load.
+Each setting has 20 rounds with instance seed `123 + 9973 * round`, using rounds 0 through 19. The scan runner reads each QHH row's recorded budget. Both the example runner and the workstation runs use `std::clock() / CLOCKS_PER_SEC`. The example runner counts solver initialization. The archived workstation runs start the search timer after population initialization and evaluation, and check the budget between complete iterations. Environment construction precedes timing in both cases. Work completed within a time budget, and consequently the final energy, can vary with machine, toolchain and runtime load.
 
 ```sh
 python scripts/run_scan.py build/run_qhh fixed local_runs/fixed_example.csv --dataset CyberShake_100 --round 0

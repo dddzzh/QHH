@@ -1,0 +1,19 @@
+scan,algorithm,feasible,runs
+fixed,IEE,400,400
+fixed,DVFS-T,400,400
+fixed,GADVFS,400,400
+fixed,QPHH,377,400
+fixed,SL-DMSPSO (adapted),400,400
+fixed,QHH,400,400
+deadline,IEE,3996,4000
+deadline,DVFS-T,4000,4000
+deadline,GADVFS,3998,4000
+deadline,QPHH,3549,4000
+deadline,SL-DMSPSO (adapted),3982,4000
+deadline,QHH,4000,4000
+reliability,IEE,3200,3200
+reliability,DVFS-T,3200,3200
+reliability,GADVFS,3004,3200
+reliability,QPHH,3019,3200
+reliability,SL-DMSPSO (adapted),3200,3200
+reliability,QHH,3200,3200
