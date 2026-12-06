@@ -1,6 +1,6 @@
 #include "qhh/algo/qhh_llh_library.h"
 
-#include "qhh/algo/llh_for_sol.h"
+
 #include "qhh/algo/topo_repair.h"
 
 #include <algorithm>
@@ -13,25 +13,6 @@
 
 namespace qhh {
     namespace {
-
-        static std::vector<int> g_level_by_job;
-        static bool g_level_ready = false;
-
-        static void bind_levels_once_(const Workflow& wf) {
-            g_level_by_job = ::qhh::compute_levels(wf);
-            g_level_ready = true;
-        }
-
-        static void llh_same_level_swap_bound(ScheduleSolution& sol,
-                                              const Workflow& wf,
-                                              const ResourcePool& res,
-                                              std::mt19937_64& rng)
-        {
-            if (!g_level_ready) {
-                bind_levels_once_(wf);
-            }
-            llh_same_level_swap(sol, wf, res, g_level_by_job, rng);
-        }
 
         struct InsertRange {
             int left = 0;
@@ -493,94 +474,9 @@ namespace qhh {
         }
     }
 
-    void llh_random_pair_swap_repair(ScheduleSolution& sol,
-                                     const Workflow& wf,
-                                     const ResourcePool&,
-                                     std::mt19937_64& rng)
+    std::vector<LLHFunc> build_qhh_llhs()
     {
-        const std::vector<JobId> original = sol.task_order;
-        const int n = static_cast<int>(original.size());
-        if (n <= 2) return;
-
-        for (int tries = 0; tries < 30; ++tries) {
-            int i = rand_int_local_(rng, 0, n - 1);
-            int j = rand_int_local_(rng, 0, n - 1);
-            if (i == j) continue;
-            if (i > j) std::swap(i, j);
-
-            std::vector<JobId> candidate = original;
-            std::swap(candidate[static_cast<size_t>(i)], candidate[static_cast<size_t>(j)]);
-            if (candidate == original) continue;
-
-            const ApplyOrderResult applied = safe_apply_order_with_repair(sol, candidate, wf, rng);
-            if (applied.applied && sol.task_order != original) return;
-        }
+        return {llh_local_legal_insert_or_swap, llh_critical_or_energy_task_reinsert,
+                llh_medium_block_relocate, llh_random_block_reinsert};
     }
-
-    std::vector<LLHFunc> build_default_qhh_llhs(const Workflow& wf)
-    {
-        bind_levels_once_(wf);
-
-        std::vector<LLHFunc> llhs;
-        llhs.reserve(4);
-        llhs.push_back(&llh_mirror_reverse);
-        llhs.push_back(&llh_three_insert);
-        llhs.push_back(&llh_drift_shift);
-        llhs.push_back(&llh_same_level_swap_bound);
-        return llhs;
-    }
-
-    std::vector<LLHFunc> build_extended_qhh_llhs(const Workflow& wf)
-    {
-        bind_levels_once_(wf);
-
-        std::vector<LLHFunc> llhs;
-        llhs.reserve(8);
-        llhs.push_back(&llh_mirror_reverse);
-        llhs.push_back(&llh_three_insert);
-        llhs.push_back(&llh_drift_shift);
-        llhs.push_back(&llh_same_level_swap_bound);
-        llhs.push_back(&llh_local_legal_insert_or_swap);
-        llhs.push_back(&llh_critical_or_energy_task_reinsert);
-        llhs.push_back(&llh_medium_block_relocate);
-        llhs.push_back(&llh_random_block_reinsert);
-        return llhs;
-    }
-
-    std::vector<LLHFunc> build_new4_qhh_llhs(const Workflow& wf)
-    {
-        (void)wf;
-
-        std::vector<LLHFunc> llhs;
-        llhs.reserve(4);
-        llhs.push_back(&llh_local_legal_insert_or_swap);
-        llhs.push_back(&llh_critical_or_energy_task_reinsert);
-        llhs.push_back(&llh_medium_block_relocate);
-        llhs.push_back(&llh_random_block_reinsert);
-        return llhs;
-    }
-
-    std::vector<LLHFunc> build_random_swap_qhh_llhs(const Workflow& wf)
-    {
-        (void)wf;
-
-        std::vector<LLHFunc> llhs;
-        llhs.reserve(1);
-        llhs.push_back(&llh_random_pair_swap_repair);
-        return llhs;
-    }
-
-    std::vector<LLHFunc> build_useful4_qhh_llhs(const Workflow& wf)
-    {
-        bind_levels_once_(wf);
-
-        std::vector<LLHFunc> llhs;
-        llhs.reserve(4);
-        llhs.push_back(&llh_mirror_reverse);
-        llhs.push_back(&llh_drift_shift);
-        llhs.push_back(&llh_local_legal_insert_or_swap);
-        llhs.push_back(&llh_critical_or_energy_task_reinsert);
-        return llhs;
-    }
-
 } // namespace qhh

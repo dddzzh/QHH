@@ -13,12 +13,10 @@ add_library(qhh_core
     src/resource_factory.cpp
     src/env_factory.cpp
     src/qhh_llh_library.cpp
-    src/select_server_with_score_tanh.cpp
-    src/qhh_with_score_func_tanh.cpp
-    src/dvfs_refine_local_search.cpp
+    src/uasa.cpp
+    src/qhh.cpp
+    src/mg_dvfs.cpp
     third_party/tinyxml2/tinyxml2.cpp)
 target_include_directories(qhh_core PUBLIC include)
 add_executable(run_qhh apps/run_qhh.cpp)
 target_link_libraries(run_qhh PRIVATE qhh_core)
-add_executable(run_beta_ablation apps/run_heftr_beta_ablation.cpp)
-target_link_libraries(run_beta_ablation PRIVATE qhh_core)

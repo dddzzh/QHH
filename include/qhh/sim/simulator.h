@@ -22,13 +22,10 @@ public:
         for (auto& tl : timelines) tl.reset();
     }
 
-    // use_idle_insertion=true: 锟?ServerTimeline 鎻掔┖
-    // use_idle_insertion=false: 璁烘枃锟?avail[pk] 椤哄簭鍗犵敤锛堜笉鎻掔┖锟?
     void simulate(
         ScheduleSolution& sol,
         const Workflow& wf,
-        const ResourcePool& res,
-        bool use_idle_insertion = true
+        const ResourcePool& res
     ) {
         if (wf.num_jobs() == 0) return;
         if (res.num_servers() == 0) throw std::runtime_error("SimulatorCTM_v1: no servers");
@@ -38,8 +35,6 @@ public:
 
         if (sol.task_order.empty()) sol.set_identity_order();
         reset(res.num_servers());
-
-        std::vector<Time> avail(res.num_servers(), 0.0);
 
         for (size_t step = 0; step < sol.task_order.size(); ++step) {
             const JobId job_id = sol.task_order[step];
@@ -61,19 +56,8 @@ public:
 
             const Time est = t.start_time;
 
-            // 2) 鍐冲畾瀹為檯寮€濮嬫椂闂达細鎻掔┖ or avail
-            Time start = 0.0;
-            if (use_idle_insertion) {
-                start = timelines[static_cast<size_t>(vid)].find_idle_slot(t.total_duration, est);
-            } else {
-                start = std::max(avail[static_cast<size_t>(vid)], est);
-            }
+            const Time start = timelines[static_cast<size_t>(vid)].find_idle_slot(t.total_duration, est);
             const Time finish = start + t.total_duration;
-
-            if (!use_idle_insertion) {
-                avail[static_cast<size_t>(vid)] = finish;
-            }
-
             timelines[static_cast<size_t>(vid)].update_idle_slot(start, finish);
             timelines[static_cast<size_t>(vid)].record.push_back({job_id, start, finish});
 

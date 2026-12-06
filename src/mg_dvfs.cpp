@@ -1,4 +1,4 @@
-#include "qhh/algo/dvfs_refine_local_search.h"
+#include "qhh/algo/mg_dvfs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -227,16 +227,10 @@ static void recompute_solution_stats(ScheduleSolution& sol,
     sol.feasible_reliability = (sol.R_G >= R_req - 1e-12);
 }
 
-#include "dvfs_refine_audit.inc"
 
 } // namespace
 
-// ============================================================================
-
-
-// ============================================================================
-void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
-                              const DvfsRefineLSConfig& cfg) {
+void mg_dvfs(ScheduleSolution& sol, const Env& env) {
     const Workflow& wf = env.wf;
     const ResourcePool& res = env.res;
     const double R_req = env.R_con;
@@ -292,9 +286,6 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
 
     double suffix_prod_new = 1.0;
 
-    double trace_energy = sol.energy_total;
-    double trace_reliability = RG_base;
-    if (cfg.trace) cfg.trace->clear();
     std::vector<Interval> fixed_intervals;
     std::vector<std::pair<Time,Time>> gaps;
 
@@ -306,32 +297,19 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
 
 
         const double prod_prefix = prefix_prod[static_cast<size_t>(i - 1)];
-        const double br_pow = (cfg.use_beta_factor && beta_r < 1.0)
-            ? std::pow(beta_r, cfg.beta_exponent_scale * static_cast<double>(i)) : 1.0;
+        const double br_pow = (beta_r < 1.0)
+            ? std::pow(beta_r, static_cast<double>(i)) : 1.0;
 
         double denom = prod_prefix;
         denom = safe_prod(denom, suffix_prod_new);
         denom = safe_prod(denom, clamp_prob(br_pow));
 
         double Ri_req = (R_req > 1e-300) ? (R_req / std::max(1e-300, denom)) : 1e-300;
-        const double raw_bound_observed = Ri_req;
         if (Ri_req > 1.0) Ri_req = 1.0;
         if (Ri_req < 1e-300) Ri_req = 1e-300;
 
 
-        const double probability_clipped_observed = Ri_req;
         Ri_req = std::min(Ri_req, clamp_prob(job.R_max));
-        std::vector<DvfsCandidateTrace> audit_rows;
-        auto* audit_out = cfg.on_task ? &audit_rows : nullptr;
-        int selected_candidate = 0;
-        if (audit_out) {
-            const auto& old=sol.timing[static_cast<size_t>(jid)];
-            DvfsCandidateTrace c;c.id=0;c.source="original";c.server=old.server;
-            c.frequency=old.f;c.start=old.start_time;c.finish=old.finish_time;
-            c.duration=old.proc_time;c.reliability=old.rel;c.energy=old.energy;
-            c.available=true;c.reason="original_configuration_backup";audit_rows.push_back(c);
-        }
-
 
         bool found = false;
         TaskTiming best_tt;
@@ -349,34 +327,25 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
 
 
         for (const auto& server : res.servers) {
-            if (!cfg.allow_server_change && server.id != sol.task_to_server[static_cast<size_t>(jid)]) continue;
 
             const double fmax = server.f_max_ratio();
             const std::vector<double> freqs_asc = get_freqs_asc_with_fmax(server);
 
 
             double f_rel_min = std::numeric_limits<double>::quiet_NaN();
-            if (!find_min_freq_meet_rel(job, server, freqs_asc, Ri_req, cfg.rel_eps, f_rel_min)) {
-                audit_server_gate(audit_out,server,job,false,"reliability_no_frequency");
+            if (!find_min_freq_meet_rel(job, server, freqs_asc, Ri_req, 1e-12, f_rel_min)) {
                 continue;
             }
 
 
             const Time rt_bound = rt_bound_for_server(wf, res, sol, jid, server.id, D_req);
             if (!(rt_bound > 0.0) && std::isfinite(rt_bound)) {
-                audit_server_gate(audit_out,server,job,true,"time_nonpositive_latest",rt_bound);
                 continue;
             }
 
 
-            if (cfg.enable_multigap) {
-                collect_intervals_on_server_excluding(sol, server.id, jid, fixed_intervals);
-                build_gaps_from_intervals(fixed_intervals, rt_bound, gaps);
-            } else {
-                gaps.clear();
-                gaps.push_back({0.0, rt_bound});
-            }
-
+            collect_intervals_on_server_excluding(sol, server.id, jid, fixed_intervals);
+            build_gaps_from_intervals(fixed_intervals, rt_bound, gaps);
 
             TaskTiming t_fmax, t_f0;
             TimeModelCTM_v1::compute_task_duration(wf, res, jid, server.id, fmax, sol.timing, t_fmax);
@@ -399,11 +368,8 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
                 const bool unbounded = !std::isfinite(RT);
                 if (unbounded) RT = gap_e;
 
-                ActualCandidateGuard audit(audit_out,server.id,static_cast<int>(&g-gaps.data()),
-                                           gap_s,gap_e,ready,RT,f_rel_min);
                 const Time Do = RT - EST;
-                if (!(Do > 1e-12)) {audit.row.actual_time_check=0;audit.row.reason="time_no_positive_window";continue;}
-                audit.row.f_time = (static_cast<double>(w)*fmax)/std::max(1e-12,static_cast<double>(Do));
+                if (!(Do > 1e-12)) continue;
 
                 double f_sel = std::numeric_limits<double>::quiet_NaN();
                 bool right_align = false;
@@ -417,10 +383,9 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
                     const double f_time_req = (static_cast<double>(w) * fmax) /
                                               std::max(1e-12, static_cast<double>(Do));
                     const double f_req = std::max(f_rel_min, f_time_req);
-                    if (!snap_freq_ge(freqs_asc, f_req, f_sel)) {audit.row.reason="frequency_snap_failed";continue;}
+                    if (!snap_freq_ge(freqs_asc, f_req, f_sel)) continue;
                     right_align = false;
                 } else {
-                    audit.row.actual_time_check=0;audit.row.reason="time_insufficient_at_fmax";
                     continue;
                 }
 
@@ -428,7 +393,6 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
                 TaskTiming cand;
                 TimeModelCTM_v1::compute_task_duration(wf, res, jid, server.id, f_sel, sol.timing, cand);
 
-                audit.row.frequency=f_sel;audit.row.duration=cand.proc_time;
                 const Time dur = cand.proc_time;
                 Time AST = 0.0, AFT = 0.0;
 
@@ -436,19 +400,17 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
 
                     AFT = RT;
                     AST = AFT - dur;
-                    audit.row.start=AST;audit.row.finish=AFT;
-                    if (AST + 1e-9 < EST) {audit.row.actual_time_check=0;audit.row.reason="time_right_alignment_before_ready";continue;}
+                    if (AST + 1e-9 < EST) continue;
                 } else {
 
                     AST = EST;
                     AFT = AST + dur;
-                    audit.row.start=AST;audit.row.finish=AFT;
-                    if (!unbounded && AFT > RT + 1e-9) {audit.row.actual_time_check=0;audit.row.reason="time_after_latest";continue;}
+                    if (!unbounded && AFT > RT + 1e-9) continue;
                 }
 
 
-                if (AST < gap_s - 1e-9) {audit.row.actual_time_check=0;audit.row.reason="time_before_gap";continue;}
-                if (AFT > gap_e + 1e-9 && std::isfinite(gap_e)) {audit.row.actual_time_check=0;audit.row.reason="time_after_gap";continue;}
+                if (AST < gap_s - 1e-9) continue;
+                if (AFT > gap_e + 1e-9 && std::isfinite(gap_e)) continue;
 
 
                 cand.server = server.id;
@@ -466,13 +428,8 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
 
                 cand.rel = ReliabilityModelDVFS::task_reliability_from_workload(job, server, f_sel);
                 EnergyModelDVFS::fill_task_energy(cand, server);
-                audit.row.reliability=cand.rel;audit.row.energy=cand.energy;
-                audit.row.available=true;audit.row.actual_time_check=1;
-                audit.row.reason="feasible";
-
 
                 if (cand.energy < best_energy) {
-                    selected_candidate=audit.row.id;
                     best_energy = cand.energy;
                     best_tt = cand;
                     found = true;
@@ -486,34 +443,6 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
         }
 
 
-        if (cfg.trace || cfg.on_task) {
-            const auto& old = sol.timing[static_cast<size_t>(jid)];
-            DvfsRefineTrace tr;
-            tr.p = i; tr.task = jid; tr.R0 = RG_base; tr.beta = beta_r;
-            tr.factor = br_pow; tr.prefix = prod_prefix; tr.suffix = suffix_prod_new;
-            tr.subR = Ri_req;
-            tr.raw_bound=raw_bound_observed;tr.before_probability_clip=probability_clipped_observed;
-            tr.task_energy_before=old.energy;tr.task_energy_after=best_tt.energy;
-            tr.task_reliability_before=old.rel;tr.task_reliability_after=best_tt.rel;
-            tr.start_before=old.start_time;tr.finish_before=old.finish_time;
-            tr.start_after=best_tt.start_time;tr.finish_after=best_tt.finish_time;
-            tr.selected_candidate=selected_candidate;
-            tr.energy_before = trace_energy;
-            tr.reliability_before = trace_reliability;
-            trace_energy += best_tt.energy - old.energy;
-            trace_reliability *= clamp_prob(best_tt.rel) / clamp_prob(old.rel);
-            tr.energy_after = trace_energy;
-            tr.reliability_after = trace_reliability;
-            tr.server_before = old.server; tr.server_after = best_tt.server;
-            tr.frequency_before = old.f; tr.frequency_after = best_tt.f;
-            tr.configuration_changed = old.server != best_tt.server || old.f != best_tt.f;
-            if (cfg.trace) cfg.trace->push_back(tr);
-            if (cfg.on_task) {
-                for(auto& c:audit_rows) c.selected=(c.id==selected_candidate);
-                if(cfg.diagnostic_candidates) diagnostic_candidates(sol,env,cfg,tr,audit_rows);
-                cfg.on_task(tr,audit_rows,sol);
-            }
-        }
         sol.task_to_server[static_cast<size_t>(jid)] = best_tt.server;
         sol.frequencies[static_cast<size_t>(jid)] = best_tt.f;
         sol.timing[static_cast<size_t>(jid)] = best_tt;
@@ -522,20 +451,7 @@ void dvfs_refine_local_search(ScheduleSolution& sol, const Env& env,
         suffix_prod_new = safe_prod(suffix_prod_new, clamp_prob(best_tt.rel));
     }
 
-    // ============================================================================
-
-
-    // ============================================================================
-    if(cfg.reverse_snapshot) {
-        *cfg.reverse_snapshot=sol;
-        recompute_solution_stats(*cfg.reverse_snapshot,wf,res,R_req);
-    }
     sol.task_order = topo_order_by_planned_start(wf, sol);
-
-    // ============================================================================
-
-
-    // ============================================================================
 
     sol.clear_runtime();
     std::vector<ServerTimeline> timelines(res.num_servers());

@@ -7,10 +7,8 @@
 #include <stdexcept>
 #include <string>
 
-#include "qhh/algo/qhh_llh_library.h"
-#include "qhh/algo/qhh_with_score_func_tanh.h"
+#include "qhh/algo/qhh.h"
 #include "qhh/env/env_factory.h"
-#include "qhh/run/paper_settings.h"
 #include "qhh/sim/simulator.h"
 
 namespace {
@@ -47,20 +45,11 @@ int main(int argc, char** argv) {
         config.numCenterServers = 8;
         config.step = 0.1;
         auto env = qhh::create_env_ready(config);
-        const qhh::PaperSettings settings;
         const double start = clock_seconds();
-        qhh::QHHWithScoreFuncQTable solver(env, qhh::build_new4_qhh_llhs(env.wf),
-            settings.qhh_func_pop_size, config.seed, settings.qhh_func_alpha,
-            settings.qhh_func_gamma, settings.qhh_func_epsilon, settings.qhh_func_eps_decay,
-            settings.qhh_func_eps_min, settings.qhh_func_num_states, settings.qhh_func_use_local_search,
-            settings.qhh_func_alpha_scale, settings.qhh_func_enable_dvfs_refine,
-            settings.qhh_func_score_alpha, settings.qhh_func_score_gamma, settings.qhh_func_score_epsilon,
-            settings.qhh_func_score_eps_decay, settings.qhh_func_score_eps_min,
-            settings.qhh_func_score_num_states, settings.qhh_func_default_score_func,
-            settings.qhh_func_selector_k, settings.qhh_func_selector_u0, settings.qhh_func_selector_urgency_alpha);
-        auto solution = solver.run_for_cpu(std::max(1e-9, budget - (clock_seconds() - start)), nullptr, true);
+        qhh::QHH solver(env, config.seed);
+        auto solution = solver.run_for_cpu(std::max(1e-9, budget - (clock_seconds() - start)));
         qhh::SimulatorCTM_v1 simulator;
-        simulator.simulate(solution, env.wf, env.res, true);
+        simulator.simulate(solution, env.wf, env.res);
         const double used = clock_seconds() - start;
         std::cout << "dataset,seed,alpha,Rr,deadline,R_req,cpu_budget_sec,cpu_used_sec,energy,makespan,R_G,feasible_deadline,feasible_reliability\n"
                   << std::setprecision(17) << std::filesystem::path(config.dax_path).stem().string()
