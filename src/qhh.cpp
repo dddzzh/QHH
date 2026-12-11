@@ -153,11 +153,11 @@ std::vector<JobId> QHH::random_topo_order_() {
 
 void QHH::init_population_() {
     population_.clear();
-    population_.reserve(PaperSettings::population_size + 1);
+    population_.reserve(PaperSettings::population_size);
 
     const size_t n = env_.wf.num_jobs();
 
-    for (size_t k = 0; k < PaperSettings::population_size; ++k) {
+    for (size_t k = 1; k < PaperSettings::population_size; ++k) {
         ScheduleSolution sol;
         sol.resize(n);
         sol.task_order = random_topo_order_();
